@@ -1,0 +1,39 @@
+{
+ "kommuner": {
+  "bjuv": {
+   "fel": 1695,
+   "akuta": 0,
+   "sidor": 368
+  },
+  "bromolla": {
+   "fel": 332,
+   "akuta": 0,
+   "sidor": 283
+  },
+  "burlov": {
+   "fel": 1876,
+   "akuta": 0,
+   "sidor": 494
+  },
+  "eslov": {
+   "fel": 3135,
+   "akuta": 0,
+   "sidor": 799
+  },
+  "helsingborg": {
+   "fel": 8216,
+   "akuta": 0,
+   "sidor": 1731
+  },
+  "sjobo": {
+   "fel": 935,
+   "akuta": 37,
+   "sidor": 279
+  },
+  "tomelilla": {
+   "fel": 3116,
+   "akuta": 0,
+   "sidor": 709
+  }
+ }
+}

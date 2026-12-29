@@ -94,6 +94,21 @@ skriva nytt. Notera: `sjobo-trasig.json` innehåller bara `items` (ingen
 - `data/sjobo-sprakfel|redaktionellt|oklart|trasig.json` är en äldre uppdelning
   av augustidatat och används inte av appen.
 
+## Översikten över kommunerna (29 dec 2026)
+
+- `data/oversikt.json` har antal fel, akuta fel och sidor för varje kommun med
+  datafil. "Välj kommun" och "Sämst i klassen" läser bara den. Förut frågade de
+  efter en fil för var och en av de 290 kommunerna, och "Sämst i klassen"
+  laddade ner alla datafiler (9 MB) för att räkna.
+- Filen görs av `python3 scripts/oversikt.py`. Kör det efter varje ändring i
+  `data/`. Driftsättningen kör det också, så siffrorna på webben följer alltid
+  datafilerna. `--kontroll` slutar med fel om filen är inaktuell.
+- Kommunvapnen laddas först när de är på väg in i bild (`loading="lazy"`).
+- "Markera klar" och "Markera som ej klar" ändrar skärmen direkt och sparar i
+  bakgrunden (`sparaIBakgrunden`). Går sparningen inte igenom ritas sidan som
+  förut och ett fel visas. Webbläsaren varnar om fliken stängs under en sparning.
+- Tester utan beroenden: `node --test`.
+
 ## Andra verktyg (13 nov 2026)
 
 - `rendera/index.html` är ett fristående verktyg på `/rendera/` som gör bild

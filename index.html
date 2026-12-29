@@ -1216,7 +1216,8 @@ function showToast(msg, isError) {
   const t = document.getElementById("toast");
   t.textContent = msg;
   t.className = "toast show" + (isError ? " error" : "");
-  setTimeout(() => t.classList.remove("show"), 2200);
+  clearTimeout(showToast.t);  // annars stänger förra meddelandet det här i förtid
+  showToast.t = setTimeout(() => t.classList.remove("show"), isError ? 5000 : 2200);
 }
 
 function renderTile({ title, desc, pages, target }) {
@@ -1545,35 +1546,17 @@ window.kopieraKommando = async function(id) {
     showToast("Kunde inte kopiera", true);
   }
 };
-let ligaData = null;
-
-async function hamtaLiga() {
-  const rader = [];
-  await Promise.all(KOMMUNER.map(async function (k) {
-    try {
-      const r = await fetch(datafil(k.id), { cache: "no-cache" });
-      if (!r.ok) return;
-      const d = await r.json();
-      if (!d || !Array.isArray(d.items)) return;
-      const sidor = new Set(d.items.map(i => i.u)).size;
-      rader.push({ k: k, fel: d.items.length,
-                   akuta: d.items.filter(i => i.a).length,
-                   sidor: sidor, snitt: sidor ? d.items.length / sidor : 0 });
-    } catch (e) { /* kommun utan data */ }
-  }));
-  rader.sort((a, b) => b.akuta - a.akuta || b.fel - a.fel);
-  return rader;
-}
 
 function renderLiga() {
-  if (ligaData === null) {
-    hamtaLiga().then(function (d) { ligaData = d; route(); });
+  if (kommunData === null) {
+    hamtaOversikt().then(function (d) { kommunData = d; route(); });
     return `<div class="container"><h1 class="hero">S\u00e4mst i klassen</h1>
       <p class="hero-sub">L\u00e4ser in\u2026</p></div>`;
   }
-  const rader = ligaData.map((r, i) => `<tr>
+  const liga = ligaRader(kommunData);
+  const rader = liga.map((r, i) => `<tr>
       <td class="plats">${i + 1}</td>
-      <td><img class="ligavapen" src="${vapenfil(r.k.id)}" alt=""
+      <td><img class="ligavapen" loading="lazy" src="${vapenfil(r.k.id)}" alt=""
                onerror="this.style.visibility='hidden'">${escapeHTML(r.k.namn)}</td>
       <td class="n akut">${r.akuta}</td><td class="n">${r.fel}</td>
       <td class="n">${r.sidor}</td><td class="n">${r.snitt.toFixed(1)}</td>
@@ -1581,8 +1564,8 @@ function renderLiga() {
   return `<div class="container">
     <h1 class="hero">S\u00e4mst i klassen</h1>
     <p class="hero-sub">Kommuner sorterade efter antal akuta spr\u00e5kfel.
-       ${ligaData.length} av ${KOMMUNER.length} kommuner \u00e4r granskade.</p>
-    ${ligaData.length ? `<table class="liga">
+       ${liga.length} av ${KOMMUNER.length} kommuner \u00e4r granskade.</p>
+    ${liga.length ? `<table class="liga">
       <thead><tr><th></th><th>Kommun</th><th>Akuta</th><th>Fel</th>
         <th>Sidor</th><th>Fel/sida</th></tr></thead>
       <tbody>${rader}</tbody></table>`
@@ -1597,7 +1580,7 @@ function renderKommuner() {
   const kort = lista.map(k => {
     const har = kommunData && kommunData[k.id];
     return `<div class="kommunkort${har ? " har-data" : ""}">
-      <img class="kommunvapen" src="${vapenfil(k.id)}" alt=""
+      <img class="kommunvapen" loading="lazy" src="${vapenfil(k.id)}" alt=""
            onerror="this.replaceWith(Object.assign(document.createElement('span'),
              {className:'kommunmarkor',textContent:'${k.kod}',style:'background:${k.ton}'}))">
       <div class="kommuninfo">
@@ -1609,7 +1592,7 @@ function renderKommuner() {
       ${har ? "" : `<button class="linkbtn" type="button" onclick="kopieraKommando('${k.id}')">Kopiera skrapkommando</button>`}
     </div>`;
   }).join("");
-  const antalMedData = kommunData ? Object.values(kommunData).filter(Boolean).length : "-";
+  const antalMedData = kommunData ? Object.keys(kommunData).length : "-";
   return `<div class="container">
     <h1 class="hero">Välj kommun</h1>
     <p class="hero-sub">${KOMMUNER.length} kommuner i registret. ${antalMedData} har granskad data.</p>
@@ -1802,32 +1785,40 @@ window.bytKommun = async function(id) {
 };
 
 window.tillKommunvaljaren = function() { location.hash = "kommuner"; };
-window.markDoneAndNext = async function(urlEnc, nextEnc, fallbackHash, group) {
+/* Skarmen andras direkt nar nagon klickar, och sparningen sker i bakgrunden.
+ * Gar den inte igenom ritas sidan som den var forut och felet visas. */
+let sparasNu = 0;
+function sparaIBakgrunden(url, status, clearedAt, fore) {
+  sparasNu++;
+  saveState(url, status, clearedAt).catch(function (e) {
+    console.error("Kunde inte spara sidstatus", e);
+    // Har nagon annan hunnit andra sidan galler deras andring.
+    if (doneState[url] === clearedAt) {
+      if (fore) doneState[url] = fore; else delete doneState[url];
+    }
+    const pg = getPageByUrl(url);
+    showToast(`Kunde inte spara ${pg ? "”" + pg.sida + "”" : "sidan"}. Försök igen.`, true);
+    route();
+  }).finally(function () { sparasNu--; });
+}
+// Stang inte fliken innan det sista klicket har natt databasen.
+window.addEventListener("beforeunload", function (e) { if (sparasNu) e.preventDefault(); });
+
+window.markDoneAndNext = function(urlEnc, nextEnc, fallbackHash, group) {
   const url = decodeURIComponent(urlEnc);
+  const fore = doneState[url];
   const clearedAt = new Date().toISOString();
   doneState[url] = clearedAt;
-  try {
-    await saveState(url, "cleared", clearedAt);
-    showToast("✓ Sidan markerad som klar");
-  } catch (e) {
-    delete doneState[url];
-    showToast("Kunde inte spara delad status", true);
-    route();
-    return;
-  }
+  showToast("✓ Sidan markerad som klar");
+  sparaIBakgrunden(url, "cleared", clearedAt, fore);
   location.hash = nextEnc ? `page/${nextEnc}/${group || "alla"}` : fallbackHash;
 };
-window.undoDone = async function(urlEnc) {
+window.undoDone = function(urlEnc) {
   const url = decodeURIComponent(urlEnc);
-  const previous = doneState[url];
+  const fore = doneState[url];
   delete doneState[url];
-  try {
-    await saveState(url, "open");
-    showToast("Status återställd");
-  } catch (e) {
-    if (previous) doneState[url] = previous;
-    showToast("Kunde inte uppdatera delad status", true);
-  }
+  showToast("Status återställd");
+  sparaIBakgrunden(url, "open", undefined, fore);
   route();
 };
 
@@ -1865,7 +1856,7 @@ function route() {
     app.innerHTML = renderKommuner();
     aterstallScroll(hash);
     if (kommunData === null) {
-      vilkaHarData().then(function (d) { kommunData = d; route(); });
+      hamtaOversikt().then(function (d) { kommunData = d; route(); });
     }
     return;
   }

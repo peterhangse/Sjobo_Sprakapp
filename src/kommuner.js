@@ -329,16 +329,23 @@ async function harVapen(id) {
   } catch (e) { return false; }
 }
 
-/** Vilka kommuner som har en datafil. Returnerar { id: true/false }. */
-async function vilkaHarData() {
-  var ut = {};
-  await Promise.all(KOMMUNER.map(async function (k) {
-    try {
-      var r = await fetch(datafil(k.id), { method: "HEAD", cache: "no-cache" });
-      ut[k.id] = r.ok;
-    } catch (e) { ut[k.id] = false; }
-  }));
-  return ut;
+/** Antal fel, akuta fel och sidor for varje kommun som har en datafil:
+ *  { id: { fel, akuta, sidor } }. En enda liten fil, raknad av
+ *  scripts/oversikt.py, i stallet for en fraga per kommun i registret. */
+async function hamtaOversikt() {
+  try {
+    var r = await fetch("data/oversikt.json", { cache: "no-cache" });
+    var d = r.ok ? await r.json() : null;
+    return (d && d.kommuner) || {};
+  } catch (e) { return {}; }
+}
+
+/** Raderna till "Samst i klassen": flest akuta fel forst, sedan flest fel. */
+function ligaRader(oversikt) {
+  return KOMMUNER.filter(function (k) { return oversikt[k.id]; }).map(function (k) {
+    var o = oversikt[k.id];
+    return { k: k, fel: o.fel, akuta: o.akuta, sidor: o.sidor, snitt: o.sidor ? o.fel / o.sidor : 0 };
+  }).sort(function (a, b) { return b.akuta - a.akuta || b.fel - a.fel; });
 }
 
 /** Kommandot som hamtar en kommun pa Bosgame. */
@@ -362,5 +369,6 @@ function markor(k) {
 if (typeof module !== "undefined" && module.exports) {
   module.exports = { KOMMUNER: KOMMUNER, kommun: kommun, datafil: datafil,
                      vapenfil: vapenfil, skrapkommando: skrapkommando,
-                     markor: markor };
+                     markor: markor, hamtaOversikt: hamtaOversikt,
+                     ligaRader: ligaRader };
 }
